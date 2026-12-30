@@ -4,15 +4,21 @@
  */
 
 const express = require('express');
-const cors = require('cors');
+const access = require('./access');
 const path = require('path');
 const db = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(cors());
-app.use(express.json());
+app.get('/healthz', (_req, res) => res.sendStatus(204));
+app.use(access(process.env));
+app.use(express.json({ inflate: false, limit: '100kb' }));
+app.use((err, req, res, next) => {
+  if (!err) return next();
+  res.status([400, 413, 415].includes(err.status) ? err.status : 400)
+    .json({ error: 'Invalid request body' });
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -189,6 +195,9 @@ app.get('/api/users', async (req, res) => {
 app.post('/api/users', async (req, res) => {
   try {
     const { name, email, role = 'CREATOR' } = req.body;
+    if (!['ADMIN', 'CREATOR'].includes(role)) {
+      return res.status(400).json({ error: 'Invalid role' });
+    }
     const { lastID, rows } = await db.query(
       'INSERT INTO users (name, email, role) VALUES ($1, $2, $3)',
       [name, email, role]
@@ -369,6 +378,9 @@ app.post('/api/service_requests', async (req, res) => {
       routine_rules = [],
     } = req.body;
 
+    if (!['UNASSIGNED', 'ASSIGNED', 'PAUSED'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid status' });
+    }
     if (!agency_id || !service_name) {
       return res.status(400).json({ error: 'agency_id and service_name are required' });
     }
@@ -565,6 +577,9 @@ app.put('/api/tasks/:id', async (req, res) => {
     const { status } = req.body;
     const now = new Date().toISOString();
 
+    if (!['PENDING', 'IN_PROGRESS', 'COMPLETED', 'PAUSED'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid status' });
+    }
     if (status === 'IN_PROGRESS') {
       await db.query(
         `UPDATE agency_tasks SET status='IN_PROGRESS', started_at=$1 WHERE id=$2`,
@@ -873,27 +888,6 @@ async function performSeed() {
   await db.query('INSERT INTO agency_chat_logs (agency_id,added_by_user_id,sender_name,message_content) VALUES ($1,$2,$3,$4)',[agencyIds['NorthStar Sports Agency'],userIds['jordan@agencyops.io'],'Client Team','Layla Kim set a personal best of 11.23 seconds in the 100m sprint! Add this to her athletic profile stats.']);
 }
 
-// ─── Seed endpoint (protected, one-time) ──────────────────────────────────────
-
-app.post('/api/seed', async (req, res) => {
-  const secret = process.env.SEED_SECRET || 'tylor-seed-2025';
-  if (req.headers['x-seed-secret'] !== secret) {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
-
-  try {
-    const { rows: existing } = await db.query('SELECT COUNT(*) as cnt FROM users');
-    if (parseInt(existing[0].cnt) > 0) {
-      return res.json({ ok: false, message: 'Already seeded — database has data.' });
-    }
-
-    await performSeed();
-    res.json({ ok: true, message: 'Seeded successfully!' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
 // ─── Catch-all: serve SPA ─────────────────────────────────────────────────────
 
 app.get('*', (req, res) => {
@@ -902,7 +896,8 @@ app.get('*', (req, res) => {
 
 // ─── Startup ──────────────────────────────────────────────────────────────────
 
-db.init().then(async () => {
+module.exports = app;
+if (require.main === module) db.init().then(async () => {
   // Auto-seed if SQLite DB is completely empty (occurs on clean deploys)
   try {
     const { rows } = await db.query('SELECT COUNT(*) as cnt FROM users');

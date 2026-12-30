@@ -28,9 +28,23 @@ function initials(name) {
   return name.split(' ').map(n => n[0]).join('').slice(0,2).toUpperCase();
 }
 
+function safeStatus(value) {
+  return ['ADMIN', 'CREATOR', 'ASSIGNED', 'UNASSIGNED', 'PAUSED', 'PENDING', 'IN_PROGRESS', 'COMPLETED'].includes(value)
+    ? value : 'UNKNOWN';
+}
+
 function statusBadge(status) {
-  const cls = status ? status.toLowerCase().replace('_','-') : 'pending';
-  return `<span class="badge badge-${cls}">${status || 'UNKNOWN'}</span>`;
+  const label = safeStatus(status);
+  const cls = label.toLowerCase().replace('_','-');
+  return `<span class="badge badge-${cls}">${label}</span>`;
+}
+
+function safeLink(value) {
+  try {
+    const url = new URL(value);
+    if (['http:', 'https:'].includes(url.protocol)) return escHtml(url.href);
+  } catch { /* Invalid stored link */ }
+  return '#';
 }
 
 function pipelineChip(type) {
@@ -109,7 +123,7 @@ function renderAssetCard(a, canDelete) {
       <div class="asset-icon" style="background:${meta.color};color:${meta.text}">${meta.icon}</div>
       <div class="asset-info">
         <div class="asset-label">${escHtml(a.label)}</div>
-        <a class="asset-url" href="${escHtml(a.url)}" target="_blank" rel="noopener">${escHtml(a.url)}</a>
+        <a class="asset-url" href="${safeLink(a.url)}" target="_blank" rel="noopener">${escHtml(a.url)}</a>
         ${a.notes ? `<div class="asset-notes">${escHtml(a.notes)}</div>` : ''}
         <div class="asset-meta">
           <span class="asset-cat-tag" style="background:${meta.color};color:${meta.text}">${escHtml(a.category || 'GENERAL')}</span>
@@ -119,8 +133,8 @@ function renderAssetCard(a, canDelete) {
         </div>
       </div>
       <div style="display:flex;gap:6px;flex-shrink:0">
-        ${isImage ? `<a href="${escHtml(a.url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">View</a>` : ''}
-        <button class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText('${escHtml(a.url)}')" title="Copy URL">Copy</button>
+        ${isImage ? `<a href="${safeLink(a.url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">View</a>` : ''}
+        <button class="btn btn-secondary btn-sm" data-copy="${escHtml(a.url)}" onclick="navigator.clipboard.writeText(this.dataset.copy)" title="Copy URL">Copy</button>
         ${canDelete ? `<button class="btn btn-danger btn-sm" onclick="App.deleteAsset(${a.id})">Delete</button>` : ''}
       </div>
     </div>
@@ -238,7 +252,7 @@ function renderServiceRequestCard(sr, role, creators) {
       <div class="bundle-card-footer">
         ${inlineAssignHtml}
         <button class="btn btn-secondary btn-sm"
-          onclick="event.stopPropagation();App.openTrigger(${sr.id},'${escHtml(sr.service_name)}')">
+          data-label="${escHtml(sr.service_name)}" onclick="event.stopPropagation();App.openTrigger(${sr.id},this.dataset.label)">
           ⚡ Trigger
         </button>
       </div>
@@ -250,7 +264,7 @@ function renderServiceRequestCard(sr, role, creators) {
 // ── Task Item ─────────────────────────────────────────────────────────────────
 
 function renderTaskItem(t, role) {
-  const st = (t.status || 'PENDING').toLowerCase().replace('_','-');
+  const st = safeStatus(t.status).toLowerCase().replace('_','-');
   const actionBtns = (role === 'CREATOR' || role === 'ADMIN') ? (() => {
     if (t.status === 'PENDING')      return `<button class="btn btn-warning btn-sm" onclick="event.stopPropagation();App.updateTaskStatus(${t.id},'IN_PROGRESS')">▶ Start</button>`;
     if (t.status === 'IN_PROGRESS')  return `<button class="btn btn-success btn-sm" onclick="event.stopPropagation();App.updateTaskStatus(${t.id},'COMPLETED')">✓ Complete</button>`;
@@ -264,7 +278,7 @@ function renderTaskItem(t, role) {
         <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:2px">${escHtml(t.service_name || 'Service Request')}</div>
         <div class="task-meta">
           <span class="task-meta-item">📅 ${fmtDateTime(t.scheduled_for_timestamp)}</span>
-          <span class="task-meta-item">👤 ${t.creator_name || 'Unassigned'}</span>
+          <span class="task-meta-item">👤 ${escHtml(t.creator_name || 'Unassigned')}</span>
           ${statusBadge(t.status)}
         </div>
       </div>
@@ -444,7 +458,7 @@ function renderTimeBlockPlanner(myRequests, myTasks) {
       : `<button class="btn btn-secondary btn-sm" onclick="App.navigate('service_requests/${r.id}')">View Details</button>`;
 
     return `
-      <div class="dispatch-card ${status.toLowerCase()}${isToday ? ' highlight-today' : ''}">
+      <div class="dispatch-card ${safeStatus(status).toLowerCase()}${isToday ? ' highlight-today' : ''}">
         <div class="dispatch-card-left">
           <div style="display:flex; align-items:center; gap:8px;">
             <strong class="dispatch-client-name">🏢 ${escHtml(r.agency_name)}</strong>
