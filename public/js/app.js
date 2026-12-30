@@ -26,7 +26,7 @@ const App = (() => {
     const icons = { success: '✅', error: '❌', info: '💬' };
     const div = document.createElement('div');
     div.className = `toast toast-${type}`;
-    div.innerHTML = `<span class="toast-icon">${icons[type]||'💬'}</span><span class="toast-msg">${msg}</span>`;
+    div.innerHTML = `<span class="toast-icon">${icons[type]||'💬'}</span><span class="toast-msg">${escHtml(msg)}</span>`;
     container.appendChild(div);
     setTimeout(() => div.remove(), 3500);
   }
@@ -412,7 +412,7 @@ const App = (() => {
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn btn-secondary" onclick="App.openAddChatLog(${agency.id})">💬 Paste Chat Text</button>
-          <button class="btn btn-secondary" onclick="App.openAddAsset(${agency.id}, '${escHtml(agency.name)}')">🔗 Add Asset</button>
+          <button class="btn btn-secondary" data-label="${escHtml(agency.name)}" onclick="App.openAddAsset(${agency.id},this.dataset.label)">🔗 Add Asset</button>
           ${state.role === 'ADMIN' ? `<button class="btn btn-primary" onclick="App.openCreateServiceRequest(${agency.id})">+ Service Request</button>` : ''}
         </div>
       </div>
@@ -510,7 +510,7 @@ const App = (() => {
         </div>
         ${state.role === 'ADMIN' ? `
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn btn-secondary" onclick="App.openTrigger(${sr.id},'${escHtml(sr.service_name)}')">⚡ Trigger Tasks</button>
+          <button class="btn btn-secondary" data-label="${escHtml(sr.service_name)}" onclick="App.openTrigger(${sr.id},this.dataset.label)">⚡ Trigger Tasks</button>
           ${sr.status !== 'PAUSED'
             ? `<button class="btn btn-warning" onclick="App.setServiceRequestStatus(${sr.id},'PAUSED')">⏸ Pause</button>`
             : `<button class="btn btn-success" onclick="App.setServiceRequestStatus(${sr.id},'ASSIGNED')">▶ Resume</button>`}
@@ -532,7 +532,7 @@ const App = (() => {
                 ${r.source_url ? `
                   <div class="source-link-card" style="margin-bottom:8px">
                     <span class="source-link-url">${escHtml(r.source_url)}</span>
-                    <a href="${escHtml(r.source_url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Open →</a>
+                    <a href="${safeLink(r.source_url)}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Open →</a>
                   </div>` : ''}
                 <p style="font-size:0.75rem;color:var(--text-muted);white-space:pre-line">${escHtml((r.execution_instructions||''))}</p>
               </div>
@@ -651,7 +651,7 @@ const App = (() => {
             <div class="card-body">
               <div class="source-link-card">
                 <span class="source-link-url">${escHtml(sourceUrl)}</span>
-                <a href="${escHtml(sourceUrl)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Link</a>
+                <a href="${safeLink(sourceUrl)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Link</a>
               </div>
             </div>
           </div>` : ''}
@@ -716,7 +716,7 @@ const App = (() => {
           <h1>Global Asset Library</h1>
           <p>${agencyId ? `Resources for ${escHtml(agencyName || 'selected agency')}` : 'All shared client URLs, templates, and imagery references'}</p>
         </div>
-        <button class="btn btn-primary" onclick="App.openAddAsset(${agencyId || 'null'}, '${escHtml(agencyName || '')}')">+ Add Asset</button>
+        <button class="btn btn-primary" data-label="${escHtml(agencyName || '')}" onclick="App.openAddAsset(${agencyId || 'null'},this.dataset.label)">+ Add Asset</button>
       </div>
 
       ${agencyAssets.length ? `
